@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.35](https://github.com/pgmig-sql/pgmig/compare/v0.34...v0.35) — 2026-12-19
+
+- Check declared requirements and catalog dependencies before removal.
+  Drop objects with RESTRICT and preserve once history on drop.
+- Retire automatic replay of legacy wsd records while keeping their contents.
+- Add transaction-scoped lock planning, conflict diagnostics and a catalog
+  fingerprint for physical-clone rehearsals.
+
 ## [v0.34](https://github.com/pgmig-sql/pgmig/compare/v0.33...v0.34) — 2026-12-19
 
 - Added `pgmig.pkg_log.external_files` to record SQL files loaded from disk

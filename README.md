@@ -67,3 +67,28 @@ ROLLBACK TO SAVEPOINT test_begin;
 ```
 
 See [package tests](50_pkg.test.sql) and the [changelog](CHANGELOG.md).
+
+## Package upgrades and removal
+
+Call `pkg_acquire(codes, op, extra)` before modifying packages. Pass codes
+in installation order, the operation and a JSON array of additional locks
+with `id`, `name` and `mode` fields. An empty array is valid. A NULL result
+indicates success. A conflict returns a diagnostic after rolling back the
+attempt. The caller controls retries and sets the local lock timeout.
+`pkg_schema_digest()` fingerprints selected catalog and migration metadata
+for a physical clone. Table contents are outside that fingerprint.
+
+Check `pkg_check_order(codes, versions, op)` in the same transaction.
+For each operation call `pkg_op_before` and then `pkg_op_after`. Only the
+first core installation skips the before hook. List providers first and
+remove packages in reverse order. The default removal path checks external
+dependencies and drops objects with RESTRICT. A custom `cleanup(boolean)`
+owns the cleanup and receives true for erase. Core erase includes all of
+`pers`. Use `init pgmig` for core upgrades.
+
+The old `pkg_references` routine targeted the fixed schema `wsd`. Upgrades
+retain active and inactive rows in `pkg_default_protected`,
+`pkg_fkey_protected` and `pkg_fkey_required_by` for manual reconciliation.
+Check each entry against the intended schema and migrate persistent changes
+in a new once script. Removal is blocked while related records remain.
+Keep using `pkg_require` to declare dependencies between packages.
