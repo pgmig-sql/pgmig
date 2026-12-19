@@ -149,7 +149,8 @@ $_$
         (NEXTVAL('pgmig.pkg_id_seq'), a_code, a_version, a_repo, a_op)
         RETURNING * INTO r_pkg
       ;
-      INSERT INTO pgmig.pkg_log VALUES (r_pkg.*);
+      INSERT INTO pgmig.pkg_log (id, code, op, version, repo, created_at, updated_at)
+        VALUES (r_pkg.*);
       IF NOT pgmig.schema_exists(a_code) THEN
         EXECUTE format('CREATE SCHEMA IF NOT EXISTS %1$I', a_code);
       END IF;
@@ -168,7 +169,8 @@ $_$
       WHERE code = a_code
         RETURNING * INTO r_pkg
       ;
-      INSERT INTO pgmig.pkg_log VALUES (r_pkg.*);
+      INSERT INTO pgmig.pkg_log (id, code, op, version, repo, created_at, updated_at)
+        VALUES (r_pkg.*);
       PERFORM pgmig.search_path_set(a_code);
     ELSIF a_op IN ('drop', 'erase') THEN
       IF a_code = 'pgmig' THEN
@@ -224,7 +226,8 @@ $_$
             (NEXTVAL('pgmig.pkg_id_seq'), a_code, a_version, a_repo, a_op)
             RETURNING * INTO r_pkg
           ;
-          INSERT INTO pgmig.pkg_log VALUES (r_pkg.*);
+          INSERT INTO pgmig.pkg_log (id, code, op, version, repo, created_at, updated_at)
+            VALUES (r_pkg.*);
         END IF;
         PERFORM pgmig.pkg_references(TRUE, a_code);
         UPDATE pgmig.pkg SET updated_at = now() WHERE code = a_code;
@@ -250,6 +253,15 @@ $_$
     RETURN;
   END;
 $_$;
+
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION pkg_log_external_files(a_code NAME, a_files TEXT[])
+  RETURNS VOID LANGUAGE sql AS
+$_$
+  UPDATE pgmig.pkg_log SET external_files = a_files
+    WHERE id = (SELECT id FROM pgmig.pkg WHERE code = a_code);
+$_$;
+SELECT pgmig.comment('f', 'pkg_log_external_files', 'Record external SQL files after pkg_op_after in the same transaction');
 
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION pkg_version(a_code NAME)

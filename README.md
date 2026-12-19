@@ -1,22 +1,69 @@
-# sql-pgmig - SQL part of pgmig project
+# pgmig SQL package
 
-## Usage
+This repository contains the PostgreSQL schema, package hooks and SQL test
+helpers for [pgmig](https://github.com/pgmig/pgmig).
+
+With this package embedded in the CLI or checked out under `sql/pgmig`, run
+`pgmig init pgmig` to install or update the schema. Run `pgmig test pgmig`
+to execute the SQL tests.
+
+## Which files came from disk?
+
+`pgmig.pkg` lists installed packages. Each `init` creates a row in
+`pgmig.pkg_log`, even when the package version stays the same. To see when
+a local change was loaded, query the history of that package.
 
 ```sql
--- set tests count
-select assert_count(1);
-
--- do some test init
--- ...
-
--- point without test changes
-savepoint test_begin;
-
-select assert_eq('test name'
-, your_function()
-, 'result_wanted'
-);
-
--- clear test changes
-rollback to savepoint test_begin;
+SELECT id, version, external_files
+FROM pgmig.pkg_log
+WHERE code = 'mypkg' AND op = 'init'
+ORDER BY id;
 ```
+
+For example, a developer replaces one embedded file, adds a new script
+and then removes both local files before the next installation.
+
+| id | version | external_files |
+|---:|---------|----------------|
+| 1 | v1.0 | `{}` |
+| 2 | v1.0 | `{20_pkg.sql,custom/90_patch.sql}` |
+| 3 | v1.0 | `{}` |
+
+An empty array means no external files were reported for that operation.
+The SQL package stores the paths supplied by the caller. Automatic reporting
+requires a CLI that calls `pgmig.pkg_log_external_files`.
+
+## Recording files during installation
+
+For a package with an embedded copy, collect the SQL files successfully
+executed from disk, including overrides and additions. Keep paths relative
+to the package directory in execution order. Omit skipped scripts and
+`gitinfo.json`. Packages available only on disk have no overrides to report.
+
+When the list is nonempty, call the following function immediately after
+`pgmig.pkg_op_after` in the same `init` transaction.
+
+```sql
+SELECT pgmig.pkg_log_external_files(
+  'mypkg', ARRAY['20_pkg.sql', 'custom/90_patch.sql']
+);
+```
+
+The function sets the list for the operation identified by `pgmig.pkg.id`.
+Earlier log entries retain their own lists.
+
+## Writing SQL tests
+
+Put assertions in a `*.test.sql` file. Declare the number of checks and use
+a savepoint to isolate changes inside the test transaction.
+
+```sql
+SELECT pgmig.assert_count(1);
+SAVEPOINT test_begin;
+
+SELECT pgmig.assert_eq('version number', pgmig.version2decimal('v0.34'), 0.34);
+
+ROLLBACK TO SAVEPOINT test_begin;
+```
+
+See [package tests](50_pkg.test.sql) and the [changelog](CHANGELOG.md).

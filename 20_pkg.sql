@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS pkg_log (
 , created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 , updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE pkg_log ADD COLUMN IF NOT EXISTS external_files TEXT[] NOT NULL DEFAULT '{}';
 CREATE SEQUENCE IF NOT EXISTS pkg_id_seq;
 ALTER TABLE pkg_log ALTER COLUMN id SET DEFAULT NEXTVAL('pkg_id_seq');
 SELECT comment('t', 'pkg_log', 'Package operations history'
@@ -26,6 +27,7 @@ SELECT comment('t', 'pkg_log', 'Package operations history'
 , 'repo',       'Package repo'
 , 'created_at', 'Operation start timestamp'
 , 'updated_at', 'Operation end timestamp'
+, 'external_files', 'SQL files loaded from disk for an embedded package, relative to the package directory'
 );
 
 /* ------------------------------------------------------------------------- */

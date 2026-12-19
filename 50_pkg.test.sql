@@ -2,7 +2,7 @@
     Тесты
 */
 SAVEPOINT test_begin;
-select pgmig.assert_count(1);
+SELECT pgmig.assert_count(5);
 -- ----------------------------------------------------------------------------
 SELECT pgmig.pkg_op_before('init', 'test_pgmig', 'v0.0', 'git');
 SELECT pgmig.assert_eq('pkg_op_before'
@@ -11,6 +11,41 @@ SELECT pgmig.assert_eq('pkg_op_before'
         "version": "v0.0",
         "code": "test_pgmig"
    }'::jsonb
+);
+SELECT pgmig.pkg_op_after('init', 'test_pgmig', 'v0.0', 'git');
+SELECT pgmig.assert_eq('init without external files'
+, (SELECT l.external_files FROM pgmig.pkg_log l JOIN pgmig.pkg p USING (id)
+     WHERE p.code = 'test_pgmig')
+, ARRAY[]::TEXT[]
+);
+
+-- Повторная установка той же версии с заменой файла и новым скриптом.
+SELECT pgmig.pkg_op_before('init', 'test_pgmig', 'v0.0', 'git');
+SELECT pgmig.pkg_op_after('init', 'test_pgmig', 'v0.0', 'git');
+SELECT pgmig.pkg_log_external_files('test_pgmig', ARRAY['20_pkg.sql', 'custom/90_patch.sql']);
+SELECT pgmig.assert_eq('external files belong to the current init'
+, (SELECT l.external_files FROM pgmig.pkg_log l JOIN pgmig.pkg p USING (id)
+     WHERE p.code = 'test_pgmig')
+, ARRAY['20_pkg.sql', 'custom/90_patch.sql']
+);
+
+SELECT pgmig.pkg_op_before('init', 'test_pgmig', 'v0.0', 'git');
+SELECT pgmig.pkg_op_after('init', 'test_pgmig', 'v0.0', 'git');
+SELECT pgmig.assert_eq('next init keeps the previous file list in history only'
+, (SELECT jsonb_agg(external_files ORDER BY id)
+     FROM (SELECT id, external_files FROM pgmig.pkg_log
+             WHERE code = 'test_pgmig' ORDER BY id DESC LIMIT 3) AS recent)
+, '[[], ["20_pkg.sql", "custom/90_patch.sql"], []]'::JSONB
+);
+ROLLBACK TO SAVEPOINT test_begin;
+
+-- При первой установке ядра запись создаёт pkg_op_after без pkg_op_before.
+SELECT pgmig.pkg_op_after('init', 'test_pgmig_core', 'v0.0', 'git');
+SELECT pgmig.pkg_log_external_files('test_pgmig_core', ARRAY['50_pkg.sql']);
+SELECT pgmig.assert_eq('external files on first core init'
+, (SELECT l.external_files FROM pgmig.pkg_log l JOIN pgmig.pkg p USING (id)
+     WHERE p.code = 'test_pgmig_core')
+, ARRAY['50_pkg.sql']
 );
 ROLLBACK TO SAVEPOINT test_begin;
 
